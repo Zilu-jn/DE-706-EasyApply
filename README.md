@@ -1,5 +1,7 @@
 # EasyApply
 
+[![CI](https://github.com/Zilu-jn/DE-706-EasyApply/actions/workflows/ci.yml/badge.svg)](https://github.com/Zilu-jn/DE-706-EasyApply/actions/workflows/ci.yml)
+
 *Because job hunting should not be a full-time job.*
 
 EasyApply collects data-related job and internship postings from several public

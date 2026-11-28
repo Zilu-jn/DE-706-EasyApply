@@ -14,6 +14,11 @@ on:
 permissions:
   contents: read
 
+# Cancel superseded runs of the same branch/PR to save Actions minutes.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   lint-and-test:
     runs-on: ubuntu-latest
