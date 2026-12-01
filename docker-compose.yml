@@ -9,7 +9,60 @@
 # Values come from .env when present (see .env.example); sensible defaults
 # otherwise, so a fresh clone works with no setup.
 
+x-airflow: &airflow
+  profiles: [airflow]
+  user: "${AIRFLOW_UID:-50000}:0"
+  build:
+    context: .
+    dockerfile: Dockerfile.airflow
+  environment:
+    AIRFLOW__CORE__DAGS_FOLDER: /app/dags
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@airflow-db:5432/airflow
+    POSTGRES_HOST: postgres
+    POSTGRES_PORT: "5432"
+    POSTGRES_USER: ${POSTGRES_USER:-easyapply}
+    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
+    POSTGRES_DB: ${POSTGRES_DB:-easyapply}
+    GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+    DATA_DIR: /app/data
+  volumes:
+    - ${EASYAPPLY_DATA_PATH:-./data}:/app/data
+    - airflow_logs:/opt/airflow/logs
+
 services:
+  airflow-db:
+    profiles: [airflow]
+    image: postgres:16
+    environment:
+      POSTGRES_USER: airflow
+      POSTGRES_PASSWORD: airflow
+      POSTGRES_DB: airflow
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U airflow -d airflow"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - airflow_db:/var/lib/postgresql/data
+
+  airflow-init:
+    <<: *airflow
+    depends_on:
+      airflow-db:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    command: ["bash", "-ec", "airflow db migrate && /opt/easyapply-venv/bin/python -m sql.run init"]
+
+  airflow-scheduler:
+    <<: *airflow
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+    command: ["scheduler"]
+
   app:
     build: .
     environment:
@@ -22,6 +75,7 @@ services:
       DATA_DIR: /app/data
     volumes:
       - .:/app
+      - ${EASYAPPLY_DATA_PATH:-./data}:/app/data
       - /app/.venv # keep the container's own virtualenv, not the host's
     depends_on:
       postgres:
@@ -46,3 +100,5 @@ services:
 
 volumes:
   pgdata:
+  airflow_db:
+  airflow_logs:

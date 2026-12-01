@@ -11,6 +11,9 @@ genuinely new opening from one they've already seen.
 
 IDS 706 Data Engineering Systems, final project (Fall 2026).
 
+See [Airflow architecture and runbook](docs/architecture.md) for the workflow,
+Compose setup, and fixture verification.
+
 ## Data sources
 
 | Source | What we get | How |
