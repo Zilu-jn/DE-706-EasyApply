@@ -41,15 +41,20 @@ your host user ID so Airflow can write to the bind mount.
 
 ```bash
 # Linux: export AIRFLOW_UID="$(id -u)"
-docker compose --profile airflow up -d --build airflow-scheduler
+docker compose --profile airflow up -d --build airflow-scheduler airflow-webserver
 docker compose --profile airflow exec airflow-scheduler airflow dags list
 docker compose --profile airflow exec airflow-scheduler airflow dags unpause easyapply_refresh
 ```
 
+Open the Airflow UI at <http://localhost:8080> (sign in with `AIRFLOW_ADMIN_USER` /
+`AIRFLOW_ADMIN_PASSWORD`, `admin` / `admin` by default) to see the DAG graph, run
+history, and task logs. Set `AIRFLOW_WEB_PORT` if port 8080 is taken. The admin
+account and secret key are for local development only.
+
 Unpausing enables the daily UTC schedule with catchup disabled. To request an
 additional live run, use `airflow dags trigger easyapply_refresh` in the
 scheduler container. Airflow processes one DAG run at a time. Check scheduler
-output with `docker compose logs airflow-scheduler`. Task logs are
+output with `docker compose logs airflow-scheduler`. Task logs are in the UI and
 under `/opt/airflow/logs` in the scheduler container.
 
 ## Logs and feed health
