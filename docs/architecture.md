@@ -49,8 +49,17 @@ docker compose --profile airflow exec airflow-scheduler airflow dags unpause eas
 Unpausing enables the daily UTC schedule with catchup disabled. To request an
 additional live run, use `airflow dags trigger easyapply_refresh` in the
 scheduler container. Airflow processes one DAG run at a time. Check scheduler
-output with `docker compose logs airflow-scheduler` and task logs under
-`/opt/airflow/logs` in the scheduler container.
+output with `docker compose logs airflow-scheduler`. Task logs are
+under `/opt/airflow/logs` in the scheduler container.
+
+## Logs and feed health
+
+Each task runs its stage in the project environment and streams the stage's log
+lines into the Airflow task log. If a stage fails, the task error includes the
+last lines of its output, so the cause is visible without opening the container.
+`report_health` logs a warning for every feed that is not `healthy` (for example
+`incomplete` after an HTTP 503). The run itself still succeeds, because that
+feed keeps serving its last complete results.
 
 ## Publication and replay
 
