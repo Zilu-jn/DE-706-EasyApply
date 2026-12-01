@@ -151,7 +151,8 @@ workflow.
 ingestion/   source adapters (Greenhouse, Lever, GitHub list) + run script
 transform/   Polars cleaning, normalization, deduplication
 sql/         PostgreSQL schema, views, batch loader, decisions, and saved-source demo
-dags/        Airflow DAGs
+dags/        Airflow DAG (collect, transform, validate and load, report health)
+orchestration/  stage commands Airflow runs + fixture verifier for the DAG
 app/         Streamlit dashboard
 nlp/         sponsorship-statement classifier (IDS 703 extension)
 config/      source and employer configuration
@@ -192,6 +193,13 @@ Implemented examples, with database details in [`docs/database.md`](docs/databas
   counts, and last successful publication through `v_source_health`.
 - **Storage reliability:** failed or incomplete feeds preserve their last
   successfully published results; database transactions prevent partial publication.
+
+- **Orchestration / reliability:** the Airflow DAG (`dags/easyapply_refresh.py`)
+  passes one exact `run_id` from collection to load, retries failed tasks, and
+  runs one batch at a time (`max_active_runs=1`). Replaying a saved batch with
+  `replay_run_id` reuses its files and leaves the database unchanged. Stage logs
+  and failure causes appear in the Airflow task log, and unhealthy feeds are
+  logged as warnings. See [`docs/architecture.md`](docs/architecture.md).
 
 - **Reproducibility / observability:** the Docker image installs exactly
   `uv.lock`; CI runs lint, tests, the dedup accuracy report, and an

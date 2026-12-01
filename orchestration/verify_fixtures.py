@@ -93,15 +93,20 @@ def main() -> None:
     assert counts() == before_replay
     assert greenhouse_postings() == retained
 
-    print(json.dumps({
-        "baseline": baseline,
-        "failed_batch": failed,
-        "greenhouse": greenhouse,
-        "greenhouse_postings_retained": len(retained),
-        "feeds_advanced": advanced_feeds,
-        "replay": replay,
-        "unchanged_counts": before_replay,
-    }, indent=2))
+    print(
+        json.dumps(
+            {
+                "baseline": baseline,
+                "failed_batch": failed,
+                "greenhouse": greenhouse,
+                "greenhouse_postings_retained": len(retained),
+                "feeds_advanced": advanced_feeds,
+                "replay": replay,
+                "unchanged_counts": before_replay,
+            },
+            indent=2,
+        )
+    )
 
 
 if __name__ == "__main__":
