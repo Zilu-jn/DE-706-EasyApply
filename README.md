@@ -40,6 +40,16 @@ uv run pytest                      # tests use saved fixtures, no network
 
 `ingestion.run` also accepts `--only greenhouse|lever|github`.
 
+Salary model (optional; installs PyTorch and scikit-learn):
+
+```bash
+uv sync --group ml
+uv run python -m ml.salary.train      # fit + cross-validate on the latest processed run
+uv run python -m ml.salary.predict    # write salary_estimates.parquet for that run
+```
+
+See [`docs/salary_model.md`](docs/salary_model.md) for the method and results.
+
 Outputs, all under `data/` (git-ignored):
 
 ```
@@ -49,6 +59,8 @@ data/staging/{run_id}/manifest.json             per-source status, counts, check
 data/processed/{run_id}/postings.parquet        cleaned + deduplicated postings
 data/processed/{run_id}/review_candidates.parquet   uncertain matches for review
 data/processed/{run_id}/summary.json            run statistics
+data/processed/{run_id}/salary_estimates.parquet   stated + predicted salary per posting
+data/models/salary/                             trained salary model + evaluation.json
 ```
 
 The column definitions and identity rules are in
@@ -79,7 +91,7 @@ transform/   Polars cleaning, normalization, deduplication
 sql/         PostgreSQL schema and views
 dags/        Airflow DAGs
 app/         Streamlit dashboard
-nlp/         sponsorship-statement classifier (IDS 703 extension)
+ml/          salary prediction model (PyTorch MLP)
 config/      source and employer configuration
 docs/        data contract, ERD, architecture diagram
 tests/       unit + fixture-based end-to-end tests
