@@ -179,7 +179,9 @@ def sidebar() -> tuple[data.Backend, str | None, str]:
         if backend.is_postgres:
             st.success(f"**Live:** {backend.reason}", icon="🟢")
         else:
-            st.warning(f"**Files:** {backend.reason}", icon="🗂️")
+            st.info(
+                f"**Reading local files** in `{backend.data_dir}/`  \n{backend.reason}", icon="🗂️"
+            )
         st.toggle("Read files even if PostgreSQL is up", key="force_files")
 
         run_id = None
@@ -303,7 +305,16 @@ def page_overview() -> None:
     health = get_health(backend)
     if "health_status" in health.columns and health.height:
         bad = health.filter(pl.col("health_status") != "healthy")
-        if bad.height:
+        stale_only = bad.height and bad["health_status"].eq("stale").all()
+        if stale_only and bad.height == health.height:
+            newest = health["last_success_at"].max()
+            st.info(
+                f"Data is from {newest:%b %d} ({ago(newest)}): every feed is older than 24 h. "
+                "Collect fresh postings with `uv run python -m ingestion.run` and "
+                "`uv run python -m transform.run`, or turn on the Airflow DAG to refresh daily.",
+                icon="🕒",
+            )
+        elif bad.height:
             st.warning(
                 f"{bad.height} of {health.height} source feeds need attention: "
                 + ", ".join(

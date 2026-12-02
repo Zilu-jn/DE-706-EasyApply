@@ -91,7 +91,9 @@ def detect_backend(data_dir: Path | None = None, force: str | None = None) -> Ba
     try:
         from sql.db import connect
     except ImportError:
-        return Backend(FILES, "Storage module (sql/) or psycopg is not installed", data_dir)
+        return Backend(
+            FILES, "PostgreSQL mode turns on once the storage branch (sql/) is merged", data_dir
+        )
     try:
         with connect() as conn:
             row = conn.execute(
@@ -442,7 +444,7 @@ def load_source_health(backend: Backend, now: datetime | None = None) -> pl.Data
             """
             SELECT feed_key, source, display_name, health_status, last_attempt_at,
                    latest_complete, http_status, error, last_success_at,
-                   extract(epoch FROM success_age) / 3600.0 AS hours_since_success
+                   (extract(epoch FROM success_age) / 3600.0)::float8 AS hours_since_success
             FROM easyapply.v_source_health ORDER BY source, display_name
             """
         )
