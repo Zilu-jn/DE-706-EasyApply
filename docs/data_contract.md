@@ -89,3 +89,29 @@ results. An absent community listing is not treated as proof of employer closure
 The schema, ERD, view definitions, and integration behavior are documented in
 [`database.md`](database.md) and [`sql/README.md`](../sql/README.md).
 
+## Stage 4: salary estimates (`ml/salary/`)
+
+Reads `postings.parquet` and adds nothing to it. Output file:
+`data/processed/{run_id}/salary_estimates.parquet`, one row per posting
+(same rows as `postings.parquet`, joinable on `(source, external_id)`).
+Method and accuracy: [`docs/salary_model.md`](salary_model.md).
+
+| Column | Type | Notes |
+|---|---|---|
+| `source`, `external_id`, `opportunity_id` | str | Keys, copied from `postings.parquet` |
+| `company`, `title`, `location` | str | Copied for convenience |
+| `level` | str | From the title: `intern`, `entry`, `mid`, `senior`, `staff+` |
+| `metro` | str | US metro, `remote_us`, `other_us`, `international`, or `unknown` |
+| `department` | str | Department/team from the job board, lowercased |
+| `stated_low`, `stated_high`, `stated_salary` | float | Annual USD range the posting states and its midpoint; null if none |
+| `stated_origin` | str | `lever_field` (structured) or `description` (parsed from text); null if none |
+| `predicted_salary` | float | Model estimate of the annual midpoint, nearest $1,000 |
+| `predicted_low`, `predicted_high` | float | 80% range around the estimate |
+| `salary_status` | str | `stated`, `estimated`, `no_estimate_outside_us`, `no_estimate_unknown_location`, `no_estimate_unsupported_company` |
+| `model_run_id` | str | Run the model was trained on |
+
+`predicted_*` are null unless the company is supported (20+ stated salaries in
+training) and the posting is in the US. Postings that state a salary still get a
+prediction when supported, so the two can be compared.
+
+Each run also writes `salary_summary.json` (counts by status and company).
