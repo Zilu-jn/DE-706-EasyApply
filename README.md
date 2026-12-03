@@ -170,6 +170,14 @@ tests/       unit + fixture-based end-to-end tests
 evaluation/  labeled posting pairs + dedup accuracy evaluation
 ```
 
+## Airflow orchestration
+
+The [architecture and runbook](docs/architecture.md) covers the Airflow Compose
+profile, the DAG stages, and the fixture checks for normal publication, an
+incomplete feed, and replay. The DAG carries one run ID across collection,
+transformation, and loading. PostgreSQL preserves the last complete results
+for an incomplete feed, and replay reuses the saved batch without adding records.
+
 ## Team roles
 
 | Member | Area |

@@ -17,7 +17,7 @@ from sql.load import load_run
 from transform.run import main as transform_main
 
 
-def build_batch(data_dir: Path, run_id: str, at: datetime, *, edited=False, failed=False):
+def collect_fixture(data_dir: Path, run_id: str, at: datetime, *, edited=False, failed=False):
     ctx = RunContext(run_id, at, data_dir)
     results = []
     for source, token, filename in [
@@ -68,7 +68,11 @@ def build_batch(data_dir: Path, run_id: str, at: datetime, *, edited=False, fail
                 error="Synthetic demo feed failure" if incomplete else None,
             )
         )
-    write_outputs(results, ctx)
+    return write_outputs(results, ctx)
+
+
+def build_batch(data_dir: Path, run_id: str, at: datetime, *, edited=False, failed=False):
+    collect_fixture(data_dir, run_id, at, edited=edited, failed=failed)
     transform_main(["--data-dir", str(data_dir), "--run-id", run_id])
 
 
