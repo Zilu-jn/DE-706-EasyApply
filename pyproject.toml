@@ -9,6 +9,7 @@ dependencies = [
     "pyyaml>=6.0",
     "beautifulsoup4>=4.12",
     "rapidfuzz>=3.14.6",
+    "psycopg[binary]>=3.2,<4",
 ]
 
 [dependency-groups]
@@ -22,10 +23,18 @@ dev = [
     "pytest>=8.0",
     "ruff>=0.5",
 ]
+# Salary model (ml/). Opt-in so the base pipeline, Docker image and CI stay light:
+#   uv sync --group ml
+ml = [
+    "torch>=2.2",
+    "scikit-learn>=1.4",
+    "joblib>=1.3",
+]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]
+markers = ["postgres: requires a dedicated PostgreSQL test database (TEST_DATABASE_URL)"]
 
 [tool.ruff]
 line-length = 100
@@ -36,3 +45,4 @@ select = ["E", "F", "I", "B", "UP"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["E501"]  # long literal URLs/HTML in test data are fine
+
