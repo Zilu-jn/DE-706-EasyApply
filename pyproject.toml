@@ -13,6 +13,12 @@ dependencies = [
 ]
 
 [dependency-groups]
+# Streamlit dashboard (app/). Opt-in so the pipeline image and CI stay light:
+#   uv sync --group app && uv run streamlit run app/dashboard.py
+app = [
+    "streamlit>=1.50",
+    "altair>=5.4",
+]
 dev = [
     "pytest>=8.0",
     "ruff>=0.5",
