@@ -1,5 +1,7 @@
 # EasyApply
 
+[![CI](https://github.com/Zilu-jn/DE-706-EasyApply/actions/workflows/ci.yml/badge.svg)](https://github.com/Zilu-jn/DE-706-EasyApply/actions/workflows/ci.yml)
+
 *Because job hunting should not be a full-time job.*
 
 EasyApply collects data-related job and internship postings from several public
@@ -30,6 +32,23 @@ uv sync                 # creates .venv and installs dependencies
 cp .env.example .env    # fill in values; never commit .env
 ```
 
+### Docker (reproducible environment)
+
+The same environment, pinned by `uv.lock`, also runs in Docker — no local
+Python or uv needed. `.env` is optional; defaults work out of the box.
+
+```bash
+docker compose build
+docker compose run --rm app uv run pytest -q              # test suite
+docker compose run --rm app uv run python -m ingestion.run
+docker compose run --rm app uv run python -m transform.run
+docker compose up -d postgres                             # database only
+```
+
+The repo is bind-mounted into the container, so code edits apply without a
+rebuild; rebuild only when dependencies change. Set `POSTGRES_PORT` in `.env`
+if 5432 is taken on your machine.
+
 ## Running the pipeline (so far)
 
 ```bash
@@ -39,6 +58,29 @@ uv run pytest                      # tests use saved fixtures, no network
 ```
 
 `ingestion.run` also accepts `--only greenhouse|lever|github`.
+
+### PostgreSQL storage and queries
+
+The PostgreSQL component is implemented under [`sql/`](sql/README.md). Follow its
+setup instructions to start PostgreSQL, export the connection variables, and initialize:
+
+```bash
+uv run python -m sql.run init
+uv run python -m sql.run load --run-id YOUR_RUN_ID
+uv run python -m sql.run summary
+```
+
+Use the same run ID that ingestion and transformation produced. The database
+preserves posting history, source completeness, requirement evidence, matching
+reviews, and student decisions. Reusable views support current opportunities,
+new discoveries, changes, follow-up, and feed health. The
+[database design](docs/database.md) includes the ERD and data dictionary;
+[example SQL queries](sql/example_queries.sql) demonstrate downstream use.
+
+The storage guide also includes a saved-source demo and PostgreSQL integration
+test commands. Ordinary `pytest` skips database integration tests unless
+`TEST_DATABASE_URL` selects a dedicated test database. The focused
+[PostgreSQL workflow](.github/workflows/postgres.yml) requires them to run.
 
 Salary model (optional; installs PyTorch and scikit-learn):
 
@@ -83,18 +125,49 @@ the database, Airflow, and dashboard work builds on.
 First live run (2026-11-19): 4,055 records → 3,990 unique opportunities, 65
 confirmed cross-source matches, 15 pairs sent to review.
 
+## Testing, CI, and dedup accuracy
+
+Three layers, all offline (saved API responses, no network):
+
+1. **Unit tests** (`tests/unit/`): adapters (including feed failures,
+   incomplete collections, and retry behavior), normalization, content
+   hashing, and duplicate detection.
+2. **End-to-end tests** (`tests/test_pipeline_fixtures.py`): the full
+   ingest → clean → dedup pipeline on saved source responses, including
+   idempotent replay.
+3. **Accuracy evaluation** (`evaluation/`): a manually labeled sample of
+   posting pairs (`evaluation/labeled_pairs.csv`) is scored against the
+   pipeline's matches, reporting precision/recall, *missed duplicates*
+   (and whether the review queue caught them) and *incorrect matches*:
+
+   ```bash
+   uv run python -m evaluation.dedup_accuracy          # human-readable report
+   uv run python -m evaluation.dedup_accuracy --json
+   ```
+
+   It exits non-zero on any incorrect match or on a missed duplicate the
+   review queue did not catch, so regressions fail CI.
+
+GitHub Actions runs on every push and pull request
+([`.github/workflows/ci.yml`](.github/workflows/ci.yml)): ruff lint, the full
+pytest suite, the accuracy evaluation, and a Docker build check that re-runs
+the tests inside the container. Postgres-backed storage tests have a separate
+workflow.
+
 ## Project structure
 
 ```
 ingestion/   source adapters (Greenhouse, Lever, GitHub list) + run script
 transform/   Polars cleaning, normalization, deduplication
-sql/         PostgreSQL schema and views
+sql/         PostgreSQL schema, views, batch loader, decisions, and saved-source demo
 dags/        Airflow DAGs
 app/         Streamlit dashboard
+nlp/         sponsorship-statement classifier (IDS 703 extension)
 ml/          salary prediction model (PyTorch MLP)
 config/      source and employer configuration
 docs/        data contract, ERD, architecture diagram
 tests/       unit + fixture-based end-to-end tests
+evaluation/  labeled posting pairs + dedup accuracy evaluation
 ```
 
 ## Team roles
@@ -108,7 +181,7 @@ tests/       unit + fixture-based end-to-end tests
 
 ## Data engineering principles
 
-*To be completed by the team. Examples already in the code:*
+Implemented examples, with database details in [`docs/database.md`](docs/database.md):
 
 - **Modularity / reusability:** every adapter returns the same `RawRecord`
   shape (`ingestion/base.py`); adding a source means adding one file.
@@ -116,9 +189,19 @@ tests/       unit + fixture-based end-to-end tests
   completeness (Greenhouse `meta.total`, Lever pagination) and flagged in the
   run manifest instead of failing silently.
 - **Idempotency:** replaying the same batch produces identical output
-  (`tests/test_pipeline_fixtures.py`).
+  (`tests/test_pipeline_fixtures.py`). Database fingerprints and unique keys prevent
+  duplicate rows on replay, and changed registered inputs are rejected.
 - **Governance / lineage:** raw responses are stored unchanged with a SHA-256
-  checksum, and every record carries its `run_id` and `snapshot_path`.
+  checksum, and every record carries its `run_id` and `snapshot_path`. Database
+  observations connect source snapshots, collection outcomes, versions, and opportunities.
 - **Efficiency:** `content_hash` lets later steps skip descriptions that
-  haven't changed.
+  haven't changed. Storage reuses unchanged versions and skips repeated evidence extraction.
 - **Security:** credentials live in `.env`, which is git-ignored.
+  Database connections read exported environment variables, and SQL binds input parameters.
+- **Observability:** collection and load records expose errors, completeness,
+  counts, and last successful publication through `v_source_health`.
+- **Storage reliability:** failed or incomplete feeds preserve their last
+  successfully published results; database transactions prevent partial publication.
+- **Reproducibility:** the Docker image installs exactly
+  `uv.lock`; CI runs lint, tests, the dedup accuracy report, and an
+  in-container test run on every push.
