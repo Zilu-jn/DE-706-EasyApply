@@ -4,31 +4,30 @@ EasyApply collects public job postings, reconciles records across feeds, and
 publishes the latest complete results for each feed through PostgreSQL views.
 
 ```mermaid
-flowchart LR
-    sources["Greenhouse · Lever · GitHub"] --> collect
-    fixtures["Saved responses · fixture mode"] --> collect
-
-    subgraph airflow["Airflow · easyapply_refresh"]
-        collect["Collect"]
-        transform["Transform with Polars"]
-        load["Validate and load"]
-        health["Report feed health"]
-        collect -. "run_id" .-> transform
-        transform -. "run_id" .-> load
-        load -. "load status and run_id" .-> health
-    end
-
-    collect --> staging["Shared data directory · raw snapshots, raw parquet, manifest"]
-    staging --> transform
-    staging -->|"Completeness and lineage"| load
-    transform --> processed["Shared data directory · postings, review candidates"]
-    processed --> load
-    load --> db["EasyApply PostgreSQL · runs, collections, postings, versions"]
-    db --> views["SQL views · current postings, changes, reviews, feed health"]
-    views --> health
-    views --> dashboard["Streamlit dashboard · planned consumer"]
-    airflow -. "Task state and XCom" .-> metadata["Airflow metadata PostgreSQL"]
+flowchart TB
+    A["Airflow DAG · easyapply_refresh"] -. "Schedules tasks" .-> C["Collect source responses"]
+    A -. "Task state and XCom" .-> F["Airflow metadata PostgreSQL"]
+    S["Greenhouse · Lever · SimplifyJobs"] --> C
+    C --> R["Raw snapshots and collection manifest"]
+    R --> T["Normalize and deduplicate with Polars"]
+    T --> P["Processed postings and review candidates · Parquet"]
+    P --> L["Validate and load the batch"]
+    P --> M["Optional salary model · TF-IDF + PyTorch MLP"]
+    L --> H["Report feed health"]
+    L --> DB["EasyApply PostgreSQL · current, history and review views"]
+    DB --> D["Streamlit dashboard"]
+    M --> E["Salary estimates · Parquet"]
+    E --> D
+    classDef task fill:#eaf2f9,stroke:#7293b1,color:#092754
+    classDef store fill:#e9f6f3,stroke:#558a84,color:#0e4444
+    class A,C,T,L,H task
+    class R,P,DB,F,D,E store
 ```
+
+The optional salary workflow reads processed postings from Parquet and writes
+salary estimates for the dashboard. It runs separately from the Airflow DAG.
+Streamlit reads published PostgreSQL views in live mode and can fall back to
+saved pipeline files.
 
 ## Run the workflow
 

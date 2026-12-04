@@ -44,8 +44,8 @@ cp .env.example .env    # fill in values; never commit .env
 
 ### Docker (reproducible environment)
 
-The same environment, pinned by `uv.lock`, also runs in Docker — no local
-Python or uv needed. `.env` is optional; defaults work out of the box.
+The same environment, pinned by `uv.lock`, also runs in Docker without a local
+Python or uv installation. `.env` is optional; defaults work out of the box.
 
 ```bash
 docker compose build
@@ -59,7 +59,7 @@ The repo is bind-mounted into the container, so code edits apply without a
 rebuild; rebuild only when dependencies change. Set `POSTGRES_PORT` in `.env`
 if 5432 is taken on your machine.
 
-## Running the pipeline (so far)
+## Running the pipeline
 
 ```bash
 uv run python -m ingestion.run     # collect from all sources
@@ -172,13 +172,27 @@ transform/   Polars cleaning, normalization, deduplication
 sql/         PostgreSQL schema, views, batch loader, decisions, and saved-source demo
 dags/        Airflow DAGs
 app/         Streamlit dashboard
-nlp/         sponsorship-statement classifier (IDS 703 extension)
 ml/          salary prediction model (PyTorch MLP)
 config/      source and employer configuration
 docs/        data contract, ERD, architecture diagram
 tests/       unit + fixture-based end-to-end tests
 evaluation/  labeled posting pairs + dedup accuracy evaluation
 ```
+
+## Streamlit dashboard
+
+The dashboard lets students filter deduplicated listings, inspect skill and
+sponsorship excerpts, and track applications. It also displays feed health and
+the duplicate-review queue. With a loaded PostgreSQL database it reads SQL
+views and can save tracker decisions. It can fall back to saved pipeline files.
+When salary outputs exist, it shows stated pay and model estimates side by side.
+
+```bash
+uv sync --group app && uv run streamlit run app/dashboard.py
+```
+
+Open [localhost:8501](http://localhost:8501). See the [dashboard guide](app/README.md)
+for database setup and the optional salary outputs.
 
 ## Airflow orchestration
 
@@ -188,11 +202,26 @@ incomplete feed, and replay. The DAG carries one run ID across collection,
 transformation, and loading. PostgreSQL preserves the last complete results
 for an incomplete feed, and replay reuses the saved batch without adding records.
 
+Start the scheduler and webserver, then enable the DAG's daily UTC schedule:
+
+```bash
+docker compose --profile airflow up -d --build \
+  airflow-scheduler airflow-webserver
+docker compose --profile airflow exec airflow-scheduler \
+  airflow dags unpause easyapply_refresh
+```
+
+Open [localhost:8080](http://localhost:8080) to inspect the DAG graph, task logs,
+and run history. A simulated Greenhouse HTTP 503 left three previously published
+postings available while Lever and GitHub updated. Replaying the original batch
+returned `already_loaded` without changing database counts.
+
 ## Team roles
 
 | Member | Area |
 |---|---|
-| Zilu Jin & Agastya Vinchhi | Repository setup, data ingestion, cleaning and transformation |
+| Zilu Jin | Repository setup, data ingestion, cleaning and transformation |
+| Agastya Vinchhi | ML salary estimation and Streamlit dashboard |
 | Yiran Chen | Storage (PostgreSQL), ERD, SQL queries and views |
 | Jacey Dai | Orchestration (Airflow) and reliability |
 | Tsaone Tapologo | Containerization, CI/CD, and testing |
@@ -203,6 +232,10 @@ Implemented examples, with database details in [`docs/database.md`](docs/databas
 
 - **Modularity / reusability:** every adapter returns the same `RawRecord`
   shape (`ingestion/base.py`); adding a source means adding one file.
+- **Scalability:** Additional feeds can use the same adapter contract and batch
+  manifest. Polars processes records in columnar frames. Each load handles a
+  single batch, and content hashes let storage reuse unchanged posting versions
+  and skip repeated evidence extraction.
 - **Reliability:** HTTP retries with backoff; each collection is checked for
   completeness (Greenhouse `meta.total`, Lever pagination) and flagged in the
   run manifest instead of failing silently.
