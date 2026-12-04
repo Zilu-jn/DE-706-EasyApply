@@ -1,5 +1,15 @@
 # EasyApply
 
+## Executive Summary
+
+EasyApply helps students find data-related jobs and internships without repeatedly screening the same opening across job boards. It combines postings from Greenhouse, Lever, and the SimplifyJobs GitHub list into a single view. In the first live run, the pipeline collected **4,055 source records** and resolved them to **3,990 unique opportunities**, with **65 confirmed cross-source matches** and **15 pairs sent for review**.
+
+Python adapters save timestamped source snapshots and record collection completeness. Polars standardizes company names, titles, locations, and application links, then matches records using source IDs and normalized URLs. Ambiguous matches go to a review queue. PostgreSQL stores source records, canonical opportunities, posting versions, and the excerpts behind skill and sponsorship information. SQL views expose current openings, posting changes, and feed health. The [architecture diagram](docs/architecture.md) and [database design and ERD](docs/database.md) document how these pieces fit together.
+
+Airflow coordinates collection, transformation, validation, and loading using the same batch ID throughout. Docker Compose provides a reproducible environment, and GitHub Actions runs automated checks. In the [fixture walkthrough](docs/architecture.md#verify-with-saved-responses), a simulated Greenhouse outage left three previously published postings available while Lever and GitHub updated. Replaying the original batch returned `already_loaded` and left database counts unchanged. Raw snapshots and run records make it possible to trace published results back to the source.
+
+The [Streamlit dashboard](app/README.md) lets students filter openings by company, location, seniority, skills, and sponsorship, inspect supporting excerpts, and track jobs they have saved or applied to. An optional [salary model](docs/salary_model.md) estimates annual U.S. pay when a posting does not list it. The model achieved **R² of 0.76** and **7.3% median percentage error** in grouped five-fold cross-validation on postings at known companies. The dashboard distinguishes stated pay from estimates.
+
 [![CI](https://github.com/Zilu-jn/DE-706-EasyApply/actions/workflows/ci.yml/badge.svg)](https://github.com/Zilu-jn/DE-706-EasyApply/actions/workflows/ci.yml)
 
 *Because job hunting should not be a full-time job.*
