@@ -124,3 +124,25 @@ def test_saved_model_reloads_identically(trained):
     a = predict.estimate(postings, SalaryModel.load(model_dir))
     b = predict.estimate(postings, SalaryModel.load(model_dir))
     assert a.equals(b)
+
+
+def test_word_analysis_runs_end_to_end(tmp_path, monkeypatch):
+    from ml.salary import analysis
+
+    data_dir = tmp_path / "data"
+    run_id = _write_run(data_dir)
+    monkeypatch.setattr(analysis, "CONFIG", train.MLPConfig(hidden=32, layers=1, epochs=40))
+    out_dir = analysis.main(
+        ["--data-dir", str(data_dir), "--run-id", run_id, "--bootstrap", "20", "--seeds", "1"]
+    )
+    results = json.loads((out_dir / "results.json").read_text())
+    metrics = results["errors_in_dollars"]["metrics"]
+    assert {"ridge", "mlp", "mlp_desc", "mlp_flags"} <= metrics.keys()
+    assert metrics["mlp"]["r2"] > metrics["global_median"]["r2"]
+    # Synthetic pay rises with level, so taking "Senior" out of titles must lower it.
+    senior = next(
+        e for e in results["title_words"] if e["model"] == "title" and e["word"] == "senior"
+    )
+    assert senior["remove.mlp"]["mean_pct"] < 0
+    for name in ["model_comparison.csv", "title_words.csv", "description_words.csv"]:
+        assert (out_dir / name).exists()

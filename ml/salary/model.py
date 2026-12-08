@@ -74,14 +74,15 @@ def _dense(x: csr_matrix) -> torch.Tensor:
 class SalaryMLP:
     """Regression MLP on log salary, trained with MSE and Adam."""
 
-    def __init__(self, cfg: MLPConfig | None = None) -> None:
+    def __init__(self, cfg: MLPConfig | None = None, seed: int = SEED) -> None:
         self.cfg = cfg or MLPConfig()
+        self.seed = seed
         self.net: nn.Sequential | None = None
         self.y_mean = 0.0
         self.y_std = 1.0
 
     def fit(self, x: csr_matrix, log_y: np.ndarray) -> SalaryMLP:
-        torch.manual_seed(SEED)
+        torch.manual_seed(self.seed)
         self.y_mean, self.y_std = float(log_y.mean()), float(log_y.std() or 1.0)
         xt = _dense(x)
         yt = torch.tensor((log_y - self.y_mean) / self.y_std, dtype=torch.float32)
